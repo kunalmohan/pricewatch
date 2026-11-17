@@ -1,0 +1,22 @@
+from pricewatch.config import Settings, SiteConfig
+from pricewatch.fetchers.base import BlockedByRobots, FetchError, Fetcher, FetchResult
+from pricewatch.fetchers.http import HttpFetcher
+
+
+def build_fetcher(site: SiteConfig, settings: Settings) -> Fetcher:
+    """Create the fetcher a site asks for."""
+    if site.fetcher == "browser":
+        from pricewatch.fetchers.browser import BrowserFetcher  # optional dependency
+
+        return BrowserFetcher(site, settings)
+    return HttpFetcher(site, settings)
+
+
+__all__ = [
+    "BlockedByRobots",
+    "FetchError",
+    "FetchResult",
+    "Fetcher",
+    "HttpFetcher",
+    "build_fetcher",
+]
