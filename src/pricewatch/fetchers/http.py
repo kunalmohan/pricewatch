@@ -82,7 +82,9 @@ class HttpFetcher:
                 url=url, final_url=str(resp.url), status=resp.status_code, text=resp.text
             )
 
-        raise FetchError(f"giving up on {url} after {self.max_retries + 1} attempts") from last_error
+        raise FetchError(
+            f"giving up on {url} after {self.max_retries + 1} attempts"
+        ) from last_error
 
     def close(self) -> None:
         if self._owns_client:

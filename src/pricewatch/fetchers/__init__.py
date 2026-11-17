@@ -1,5 +1,5 @@
 from pricewatch.config import Settings, SiteConfig
-from pricewatch.fetchers.base import BlockedByRobots, FetchError, Fetcher, FetchResult
+from pricewatch.fetchers.base import BlockedByRobots, Fetcher, FetchError, FetchResult
 from pricewatch.fetchers.http import HttpFetcher
 
 
