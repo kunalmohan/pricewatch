@@ -37,9 +37,10 @@ def run_site(
     site: SiteConfig,
     settings: Settings,
     session_factory: sessionmaker[Session],
-    fetcher_factory: FetcherFactory = build_fetcher,
+    fetcher_factory: FetcherFactory | None = None,
 ) -> RunSummary:
     """Scrape one site and persist the outcome. Never raises for scrape failures."""
+    fetcher_factory = fetcher_factory or build_fetcher  # resolved late so it can be patched
     with session_scope(session_factory) as session:
         run = start_run(session, site.name)
 
@@ -76,7 +77,7 @@ def run_site(
 def run_all(
     settings: Settings,
     session_factory: sessionmaker[Session],
-    fetcher_factory: FetcherFactory = build_fetcher,
+    fetcher_factory: FetcherFactory | None = None,
     max_workers: int = 4,
     only: set[str] | None = None,
 ) -> list[RunSummary]:

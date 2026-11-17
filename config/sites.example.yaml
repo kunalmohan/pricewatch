@@ -1,0 +1,72 @@
+# pricewatch example config. Copy to config/sites.yaml and edit.
+#
+# The first two sites are public scraping sandboxes that exist for exactly this
+# purpose; the third is the built-in mock shop (run `pricewatch simulate`).
+
+database_url: sqlite:///data/pricewatch.db   # any SQLAlchemy URL, e.g. postgresql+psycopg://...
+interval_minutes: 60                          # used by `pricewatch watch`
+
+alerts:
+  rules:
+    min_change_pct: 5          # ignore moves smaller than 5%
+    min_change_abs: 0          # ...and/or smaller than this absolute amount
+    notify_on: [drop, increase, back_in_stock]   # also: new, out_of_stock
+  channels:
+    - type: console
+    # - type: slack
+    #   webhook_url: https://hooks.slack.com/services/XXX/YYY/ZZZ
+    # - type: webhook                 # generic JSON POST: Zapier, n8n, Make, your API
+    #   url: https://example.com/hooks/pricewatch
+    #   headers: {X-Api-Key: change-me}
+    # - type: email
+    #   smtp_host: smtp.gmail.com
+    #   smtp_port: 587
+    #   username: you@gmail.com
+    #   password: app-password
+    #   sender: you@gmail.com
+    #   recipients: [you@gmail.com]
+
+sites:
+  - name: books-toscrape
+    currency: GBP
+    delay_seconds: 0.5
+    start_urls: ["https://books.toscrape.com/catalogue/category/books/mystery_3/index.html"]
+    selectors:
+      item: article.product_pod
+      name: h3 a::attr(title)
+      price: p.price_color
+      url: h3 a::attr(href)
+      availability: p.instock.availability
+    pagination:
+      next_selector: li.next a::attr(href)
+      max_pages: 5
+
+  - name: webscraper-laptops
+    currency: USD
+    delay_seconds: 1
+    start_urls: ["https://webscraper.io/test-sites/e-commerce/static/computers/laptops"]
+    selectors:
+      item: div.thumbnail
+      name: a.title::attr(title)
+      price: h4.price
+      url: a.title::attr(href)
+    pagination:
+      next_selector: a[rel=next]::attr(href)
+      max_pages: 3
+
+  - name: mock-shop
+    enabled: false              # start `pricewatch simulate` first, then set to true
+    currency: USD
+    delay_seconds: 0
+    respect_robots: false
+    start_urls: ["http://127.0.0.1:8001/shop"]
+    selectors:
+      item: .product
+      name: a.title
+      price: .price
+      url: a.title::attr(href)
+      sku: .sku
+      availability: .stock
+    pagination:
+      next_selector: a[rel=next]::attr(href)
+      max_pages: 10
