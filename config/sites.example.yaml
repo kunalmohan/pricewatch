@@ -54,6 +54,25 @@ sites:
       next_selector: a[rel=next]::attr(href)
       max_pages: 3
 
+  # A site behind bot protection. `auto` starts with plain HTTP and escalates
+  # (TLS impersonation -> headless browser -> managed API) only if it is blocked.
+  # See docs/anti-bot.md. Disabled here because it needs your own proxy/target.
+  - name: protected-shop-example
+    enabled: false
+    fetcher: auto
+    delay_seconds: 3
+    proxies: ["${SHOP_PROXY:-}"]          # optional; credentials come from the environment
+    # unblocker:                          # optional last-resort tier
+    #   url_template: "https://app.scrapingbee.com/api/v1/?api_key=${SCRAPINGBEE_KEY}&url={url}"
+    start_urls: ["https://shop.example.com/category/laptops"]
+    selectors:
+      item: .product-card
+      name: .product-title
+      price: .price
+      url: a::attr(href)
+    pagination:
+      next_selector: a.next::attr(href)
+
   - name: mock-shop
     enabled: false              # start `pricewatch simulate` first, then set to true
     currency: USD
