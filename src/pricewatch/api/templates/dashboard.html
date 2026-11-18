@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pricewatch dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7;
+    --surface: #fcfcfb;
+    --ink: #0b0b0b;
+    --ink-2: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
+    --border: rgba(11, 11, 11, 0.10);
+    --wash: rgba(11, 11, 11, 0.05);
+    --series-1: #2a78d6;
+    /* event kinds: categorical slots 1-5, fixed per kind (never by rank) */
+    --k-drop: #2a78d6;
+    --k-increase: #eb6834;
+    --k-back_in_stock: #1baf7a;
+    --k-out_of_stock: #eda100;
+    --k-new: #e87ba4;
+    /* status (reserved): always paired with an icon + label */
+    --good: #0ca30c;
+    --warning: #fab219;
+    --critical: #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0d0d0d;
+      --surface: #1a1a19;
+      --ink: #f0efec;
+      --ink-2: #c3c2b7;
+      --grid: #2c2c2a;
+      --axis: #383835;
+      --border: rgba(255, 255, 255, 0.10);
+      --wash: rgba(255, 255, 255, 0.06);
+      --series-1: #3987e5;
+      --k-drop: #3987e5;
+      --k-increase: #d95926;
+      --k-back_in_stock: #199e70;
+      --k-out_of_stock: #c98500;
+      --k-new: #d55181;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255, 255, 255, 0.10);
+    --wash: rgba(255, 255, 255, 0.06);
+    --series-1: #3987e5;
+    --k-drop: #3987e5;
+    --k-increase: #d95926;
+    --k-back_in_stock: #199e70;
+    --k-out_of_stock: #c98500;
+    --k-new: #d55181;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+  h1 small { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 8px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0; }
+  .sub { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+  button, select, input { font: inherit; color: inherit; }
+  .btn {
+    background: transparent; border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  .btn:hover { background: var(--wash); }
+  :focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+
+  /* one filter row, above everything it scopes */
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 20px 0 16px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button {
+    background: transparent; border: 0; padding: 6px 12px; cursor: pointer;
+    border-right: 1px solid var(--border);
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover { background: var(--wash); }
+  .seg button[aria-pressed="true"] { background: var(--wash); font-weight: 600; }
+  .seg button[aria-pressed="true"]::before { content: "\2713\00a0"; font-weight: 700; }
+  .field {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; min-width: 0;
+  }
+  input.field { width: 220px; max-width: 100%; }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; min-width: 0;
+  }
+  .panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .seg { flex: none; }
+  main { transition: opacity 0.15s; }
+  main.is-loading { opacity: 0.6; }   /* hold the previous render; no skeleton, no layout jump */
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile .label { color: var(--ink-2); font-size: 13px; }
+  .tile .value { font-size: 30px; font-weight: 600; line-height: 1.2; margin-top: 4px; }
+  .tile .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  .stack { display: grid; gap: 16px; margin-top: 16px; }
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 980px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+
+  .scroll { overflow: auto; margin-top: 12px; }
+  .scroll.tall { max-height: 520px; }   /* long lists scroll inside the card, header stays put */
+  table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 13px; }
+  td, th { white-space: nowrap; }
+  td.wrap { white-space: normal; }
+  a { color: var(--series-1); }
+  th {
+    text-align: left; font-weight: 500; color: var(--ink-2); padding: 6px 0 6px 16px;
+    border-bottom: 1px solid var(--grid); white-space: nowrap;
+    position: sticky; top: 0; background: var(--surface); z-index: 1;
+  }
+  td { padding: 8px 0 8px 16px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  th:first-child, td:first-child { padding-left: 0; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr[data-id] { cursor: pointer; }
+  tbody tr[data-id]:hover { background: var(--wash); }
+  tbody tr.sel { background: var(--wash); }
+  .name { font-weight: 500; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .clip { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dim { color: var(--muted); }
+
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .chip svg { flex: none; }
+
+  /* chart */
+  .chart-wrap { position: relative; margin-top: 12px; }
+  .chart-wrap svg { display: block; width: 100%; height: 300px; overflow: visible; }
+  .summary { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 8px; color: var(--ink-2); font-size: 13px; }
+  .summary b { color: var(--ink); font-weight: 600; }
+  .tip {
+    position: absolute; pointer-events: none; z-index: 2; min-width: 150px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); display: none;
+  }
+  .tip .v { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .tip .key { display: inline-block; width: 12px; height: 2px; background: var(--series-1); border-radius: 1px; }
+  .tip .d { color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+  .empty { color: var(--ink-2); padding: 40px 0; text-align: center; }
+  .banner {
+    background: var(--surface); border: 1px solid var(--critical); border-radius: 8px;
+    padding: 10px 14px; margin-bottom: 16px; display: none;
+  }
+  footer { margin-top: 32px; color: var(--muted); font-size: 12px; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>pricewatch <small>v{{ version }}</small></h1>
+    <button class="btn" id="theme" type="button" aria-label="Toggle colour theme">Theme</button>
+  </header>
+
+  <div class="banner" id="error" role="alert"></div>
+
+  <div class="filters" role="group" aria-label="Filters">
+    <div class="seg" id="range" role="group" aria-label="Time range"></div>
+    <select class="field" id="site" aria-label="Site"><option value="">All sites</option></select>
+    <select class="field" id="sort" aria-label="Sort products">
+      <option value="recent">Recently changed</option>
+      <option value="price_asc">Price: low to high</option>
+      <option value="price_desc">Price: high to low</option>
+      <option value="name">Name</option>
+    </select>
+    <input class="field" id="q" type="search" placeholder="Search products" aria-label="Search products">
+  </div>
+
+  <main id="main">
+    <section class="kpis" id="kpis" aria-label="Summary"></section>
+
+    <div class="stack">
+      <section class="panel" aria-labelledby="chart-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="chart-title">Price history</h2>
+            <div class="sub" id="chart-sub">Select a product to see its price history.</div>
+          </div>
+          <div class="seg" id="view" role="group" aria-label="Chart or table view">
+            <button type="button" data-view="chart" aria-pressed="true">Chart</button>
+            <button type="button" data-view="table" aria-pressed="false">Table</button>
+          </div>
+        </div>
+        <div class="summary" id="summary"></div>
+        <div class="chart-wrap" id="chart"></div>
+        <div class="scroll" id="chart-table" hidden></div>
+      </section>
+
+      <div class="cols">
+        <section class="panel" aria-labelledby="prod-title">
+          <h2 id="prod-title">Products</h2>
+          <div class="sub" id="prod-sub"></div>
+          <div class="scroll tall" id="products"></div>
+        </section>
+        <section class="panel" aria-labelledby="chg-title">
+          <h2 id="chg-title">Recent changes</h2>
+          <div class="sub" id="chg-sub"></div>
+          <div class="scroll tall" id="changes"></div>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="runs-title">
+        <h2 id="runs-title">Scrape health</h2>
+        <div class="sub">Latest status per site, then the most recent runs.</div>
+        <div class="scroll" id="sites"></div>
+        <div class="scroll" id="runs"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>Read-only dashboard over the pricewatch database. API docs at <a href="/docs">/docs</a>.</footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const RANGES = [
+    { label: "24 hours", hours: 24 },
+    { label: "7 days", hours: 168 },
+    { label: "30 days", hours: 720 },
+    { label: "All time", hours: 8760 },
+  ];
+  const KINDS = {
+    drop: "Price drop", increase: "Price increase", back_in_stock: "Back in stock",
+    out_of_stock: "Out of stock", new: "New listing",
+  };
+  const NS = "http://www.w3.org/2000/svg";
+
+  const state = { hours: 168, site: "", sort: "recent", q: "", selected: null, view: "chart",
+                  history: null };
+
+  // ---- tiny DOM helpers: text always goes in via textContent, never innerHTML -------------
+  const $ = (sel) => document.querySelector(sel);
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === false || v == null) continue;
+      if (k === "class") el.className = v;
+      else if (k === "style") el.style.cssText = v;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids.flat()) {
+      if (kid == null || kid === false) continue;
+      el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    }
+    return el;
+  }
+  function s(tag, attrs) {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+    return el;
+  }
+  const clear = (el) => { el.replaceChildren(); return el; };
+
+  // ---- formatting ---------------------------------------------------------------------
+  function money(v, cur) {
+    if (v == null) return "n/a";
+    try {
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: cur || "USD" }).format(v);
+    } catch { return v.toFixed(2); }
+  }
+  const utc = (iso) => new Date(iso.endsWith("Z") ? iso : iso + "Z");
+  function ago(iso) {
+    if (!iso) return "never";
+    const sec = Math.max(0, (Date.now() - utc(iso).getTime()) / 1000);
+    if (sec < 60) return "just now";
+    if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+    if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
+    return `${Math.floor(sec / 86400)}d ago`;
+  }
+  const fmtDateTime = (d) => d.toLocaleString(undefined, { month: "short", day: "numeric",
+                                                           hour: "2-digit", minute: "2-digit" });
+  const pct = (p) => (p == null ? "" : `${p > 0 ? "+" : ""}${p.toFixed(1)}%`);
+
+  async function api(path, params) {
+    const url = new URL(path, location.origin);
+    for (const [k, v] of Object.entries(params || {})) if (v !== "" && v != null) url.searchParams.set(k, v);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${path}`);
+    return res.json();
+  }
+
+  // ---- status icon + label (status colour is never alone) ------------------------------
+  const ICONS = {
+    ok: ["#0ca30c", "M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm3 4.6-3.6 4a.7.7 0 0 1-1 0L5 8.6a.7.7 0 1 1 1-1l.9.9 3.1-3.4a.7.7 0 1 1 1 .9Z"],
+    partial: ["#fab219", "M8 1.5 15 14H1L8 1.5Zm-.7 4.5v4h1.4V6H7.3Zm0 5v1.4h1.4V11H7.3Z"],
+    failed: ["#d03b3b", "M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm2.7 8.2-1 1L8 9l-1.7 1.7-1-1L7 8 5.3 6.3l1-1L8 7l1.7-1.7 1 1L9 8l1.7 1.7Z"],
+    none: ["#898781", "M3 7.3h10v1.4H3z"],
+  };
+  function status(kind) {
+    const key = ICONS[kind] ? kind : "none";
+    const [fill, d] = ICONS[key];
+    const icon = s("svg", { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": "true" });
+    icon.append(s("path", { d, fill }));
+    return h("span", { class: "chip" }, icon, kind || "never run");
+  }
+  function kindLabel(kind) {
+    return h("span", { class: "chip" },
+      h("span", { class: "dot", style: `background:var(--k-${kind}, var(--muted)); margin-right:0` }),
+      KINDS[kind] || kind);
+  }
+
+  // ---- renderers ----------------------------------------------------------------------
+  function renderKpis(stats) {
+    const win = RANGES.find((r) => r.hours === state.hours)?.label || `${state.hours}h`;
+    const c = stats.changes;
+    const healthy = stats.sites.filter((x) => x.last_status === "ok").length;
+    const tiles = [
+      ["Products tracked", stats.products.toLocaleString(), state.site || "all sites"],
+      ["Price drops", (c.drop || 0).toLocaleString(), `last ${win.toLowerCase()}`],
+      ["Price increases", (c.increase || 0).toLocaleString(), `last ${win.toLowerCase()}`],
+      ["Back in stock", (c.back_in_stock || 0).toLocaleString(), `last ${win.toLowerCase()}`],
+      ["Sites healthy", `${healthy} of ${stats.sites.length}`, "latest run succeeded"],
+    ];
+    clear($("#kpis")).append(...tiles.map(([label, value, note]) =>
+      h("div", { class: "panel tile" },
+        h("div", { class: "label" }, label), h("div", { class: "value" }, value),
+        h("div", { class: "note" }, note))));
+  }
+
+  function renderProducts(rows) {
+    $("#prod-sub").textContent = rows.length ? `Showing ${rows.length}. Select one to chart it.` : "";
+    const root = clear($("#products"));
+    if (!rows.length) {
+      root.append(h("div", { class: "empty" }, "No products yet. Run `pricewatch run` to collect some."));
+      return;
+    }
+    const body = h("tbody");
+    for (const p of rows) {
+      const tr = h("tr", { "data-id": p.id, tabindex: 0, class: p.id === state.selected ? "sel" : "",
+        "aria-label": `Chart ${p.name}` },
+        h("td", {}, h("div", { class: "name clip", title: p.name }, p.name), h("div", { class: "meta" }, p.site)),
+        h("td", { class: "num" }, money(p.price, p.currency)),
+        h("td", { class: p.in_stock === false ? "dim" : "" },
+          p.in_stock === false ? "Out of stock" : p.in_stock ? "In stock" : "Unknown"),
+        h("td", { class: "dim" }, ago(p.last_changed_at)));
+      body.append(tr);
+    }
+    root.append(h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Product"), h("th", { class: "num" }, "Price"),
+        h("th", {}, "Stock"), h("th", {}, "Changed"))), body));
+  }
+
+  function renderChanges(rows) {
+    const needle = state.q.trim().toLowerCase();
+    if (needle) rows = rows.filter((r) => r.product_name.toLowerCase().includes(needle));
+    $("#chg-sub").textContent = rows.length ? `${rows.length} in the selected range.` : "";
+    const root = clear($("#changes"));
+    if (!rows.length) {
+      root.append(h("div", { class: "empty" }, "No changes in this range."));
+      return;
+    }
+    const body = h("tbody");
+    for (const e of rows) {
+      const price = e.kind === "drop" || e.kind === "increase"
+        ? `${money(e.old_price, e.currency)} → ${money(e.new_price, e.currency)}`
+        : money(e.new_price, e.currency);
+      body.append(h("tr", { "data-id": e.product_id, tabindex: 0, "aria-label": `Chart ${e.product_name}` },
+        h("td", { class: "dim" }, ago(e.created_at)),
+        h("td", {}, kindLabel(e.kind)),
+        h("td", {}, h("div", { class: "name clip", title: e.product_name }, e.product_name),
+          h("div", { class: "meta" }, e.site)),
+        h("td", { class: "num" }, price, e.pct != null ? h("div", { class: "meta" }, pct(e.pct)) : null)));
+    }
+    root.append(h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "When"), h("th", {}, "Event"), h("th", {}, "Product"),
+        h("th", { class: "num" }, "Price"))), body));
+  }
+
+  function renderHealth(stats, runs) {
+    clear($("#sites")).append(h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Site"), h("th", {}, "Latest status"),
+        h("th", { class: "num" }, "Products"), h("th", { class: "num" }, "Items last run"),
+        h("th", {}, "Last run"))),
+      h("tbody", {}, stats.sites.map((x) => h("tr", {},
+        h("td", { class: "name" }, x.site), h("td", {}, status(x.last_status)),
+        h("td", { class: "num" }, x.products.toLocaleString()),
+        h("td", { class: "num" }, x.last_items ?? "-"),
+        h("td", { class: "dim" }, ago(x.last_run_at)))))));
+
+    clear($("#runs")).append(h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Site"), h("th", {}, "Status"), h("th", { class: "num" }, "Items"),
+        h("th", { class: "num" }, "Changes"), h("th", {}, "When"), h("th", {}, "Message"))),
+      h("tbody", {}, runs.map((r) => {
+        const msg = r.errors[0] || r.warnings[0] || "";
+        return h("tr", {},
+          h("td", {}, r.site), h("td", {}, status(r.status)),
+          h("td", { class: "num" }, r.items_found), h("td", { class: "num" }, r.changes),
+          h("td", { class: "dim" }, ago(r.started_at)),
+          h("td", { class: "dim" }, h("div", { class: "clip", title: msg }, msg)));
+      }))));
+  }
+
+  // ---- price history chart ------------------------------------------------------------
+  function niceTicks(lo, hi, n = 4) {
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw);
+    const start = Math.floor(lo / step) * step, ticks = [];
+    for (let v = start; v <= hi + step * 0.999; v += step) ticks.push(+v.toFixed(10));
+    return ticks;
+  }
+
+  function seriesFor(hist) {
+    const now = Date.now(), start = now - state.hours * 3600e3;
+    const pts = hist.points.filter((p) => p.price != null)
+      .map((p) => ({ t: utc(p.observed_at).getTime(), price: p.price, in_stock: p.in_stock }));
+    const inWin = pts.filter((p) => p.t >= start);
+    const before = pts.filter((p) => p.t < start).pop();
+    const real = inWin.length ? inWin : (before ? [] : pts);
+    // Step line: start from the price in force at the window start, end at "now".
+    const first = inWin[0] || before || pts[0];
+    const t0 = before && state.hours < 8760 ? start : (first ? first.t : start);
+    return { real, t0, t1: now, carry: before && state.hours < 8760 ? before : null };
+  }
+
+  function renderChart() {
+    const hist = state.history, root = clear($("#chart"));
+    if (!hist) { root.append(h("div", { class: "empty" }, "Select a product to see its price history.")); return; }
+    const { real, t0, t1, carry } = seriesFor(hist);
+    const line = [...(carry ? [{ t: t0, price: carry.price }] : []), ...real];
+    if (!line.length) { root.append(h("div", { class: "empty" }, "No price data in this range.")); return; }
+
+    const cur = hist.product.currency, W = Math.max(320, root.clientWidth || 640), H = 300;
+    const m = { l: 60, r: 76, t: 16, b: 28 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const prices = line.map((p) => p.price);
+    const lo = Math.min(...prices), hi = Math.max(...prices), pad = (hi - lo || hi * 0.1 || 1) * 0.15;
+    const ticks = niceTicks(lo - pad, hi + pad);
+    const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+    const x = (t) => m.l + ((t - t0) / Math.max(1, t1 - t0)) * pw;
+    const y = (v) => m.t + (1 - (v - y0) / (y1 - y0)) * ph;
+
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0,
+      "aria-label": `Price history for ${hist.product.name}. ${real.length} price changes. Use arrow keys to step through them; a table view is available.` });
+
+    for (const v of ticks) {   // recessive solid hairline grid
+      svg.append(s("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1 }));
+      const label = s("text", { x: m.l - 10, y: y(v), "text-anchor": "end", "dominant-baseline": "middle",
+        fill: "var(--muted)", "font-size": 11 });
+      label.textContent = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(v);
+      svg.append(label);
+    }
+    svg.append(s("line", { x1: m.l, x2: W - m.r, y1: m.t + ph, y2: m.t + ph, stroke: "var(--axis)", "stroke-width": 1 }));
+
+    const span = t1 - t0, fmtX = (t) => new Date(t).toLocaleString(undefined,
+      span <= 2 * 86400e3 ? { hour: "2-digit", minute: "2-digit" } : { month: "short", day: "numeric" });
+    const stepX = pw < 420 ? 2 : 1;   // fewer labels when narrow, so they never collide
+    for (let i = 0; i <= 4; i += stepX) {
+      const t = t0 + (span * i) / 4, label = s("text", { x: x(t), y: H - 6, "font-size": 11, fill: "var(--muted)",
+        "text-anchor": i === 0 ? "start" : i === 4 ? "end" : "middle" });
+      label.textContent = fmtX(t);
+      svg.append(label);
+    }
+
+    // step-after path: price holds until the next change
+    let d = `M${x(line[0].t)},${y(line[0].price)}`;
+    for (let i = 1; i < line.length; i++) d += `H${x(line[i].t)}V${y(line[i].price)}`;
+    d += `H${x(t1)}`;
+    svg.append(s("path", { d: `${d}V${m.t + ph}H${x(line[0].t)}Z`, fill: "var(--series-1)", opacity: 0.10 }));
+    svg.append(s("path", { d, fill: "none", stroke: "var(--series-1)", "stroke-width": 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }));
+
+    for (const p of real) {   // >= 8px markers with a 2px surface ring
+      svg.append(s("circle", { cx: x(p.t), cy: y(p.price), r: 5, fill: "var(--series-1)",
+        stroke: "var(--surface)", "stroke-width": 2 }));
+    }
+
+    // selective direct labels: the latest price, and the low if it is a different point
+    const last = line[line.length - 1];
+    const endLabel = s("text", { x: x(t1) + 8, y: y(last.price), "dominant-baseline": "middle",
+      fill: "var(--ink)", "font-size": 12, "font-weight": 600 });
+    endLabel.textContent = money(last.price, cur);
+    svg.append(endLabel);
+    const low = line.reduce((a, b) => (b.price < a.price ? b : a));
+    if (low !== last && low.price < hi && low.price !== last.price) {
+      const lx = Math.min(Math.max(x(low.t), m.l + 24), W - m.r - 24);
+      const lowLabel = s("text", { x: lx, y: y(low.price) + 20, "text-anchor": "middle", fill: "var(--ink-2)", "font-size": 11 });
+      lowLabel.textContent = `Low ${money(low.price, cur)}`;
+      svg.append(lowLabel);
+    }
+
+    // crosshair + tooltip, snapping to the nearest real point
+    const cross = s("line", { y1: m.t, y2: m.t + ph, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+    const ring = s("circle", { r: 7, fill: "var(--series-1)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" });
+    svg.append(cross, ring);
+    const tip = h("div", { class: "tip", role: "status" });
+    const hit = s("rect", { x: m.l, y: m.t, width: pw, height: ph, fill: "transparent" });   // big hit area
+    svg.append(hit);
+    root.append(svg, tip);
+
+    let idx = real.length - 1;
+    function show(i) {
+      if (!real.length) return;
+      idx = Math.max(0, Math.min(real.length - 1, i));
+      const p = real[idx], px = x(p.t), py = y(p.price);
+      cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+      ring.setAttribute("cx", px); ring.setAttribute("cy", py); ring.setAttribute("visibility", "visible");
+      clear(tip).append(
+        h("div", { class: "v" }, h("span", { class: "key" }), money(p.price, cur)),
+        h("div", { class: "d" }, fmtDateTime(new Date(p.t))),
+        h("div", { class: "d" }, p.in_stock === false ? "Out of stock" : p.in_stock ? "In stock" : ""));
+      tip.style.display = "block";
+      const tw = tip.offsetWidth, left = px + 14 + tw > W ? px - 14 - tw : px + 14;
+      tip.style.left = `${Math.max(0, left)}px`;
+      tip.style.top = `${Math.max(0, py - 24)}px`;
+    }
+    function hide() {
+      tip.style.display = "none";
+      cross.setAttribute("visibility", "hidden"); ring.setAttribute("visibility", "hidden");
+    }
+    hit.addEventListener("pointermove", (ev) => {
+      const box = svg.getBoundingClientRect(), px = ((ev.clientX - box.left) / box.width) * W;
+      let best = 0;
+      real.forEach((p, i) => { if (Math.abs(x(p.t) - px) < Math.abs(x(real[best].t) - px)) best = i; });
+      show(best);
+    });
+    hit.addEventListener("pointerleave", hide);
+    svg.addEventListener("focus", () => show(idx));
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowRight") { ev.preventDefault(); show(idx + 1); }
+      if (ev.key === "ArrowLeft") { ev.preventDefault(); show(idx - 1); }
+    });
+  }
+
+  function renderHistoryMeta() {
+    const hist = state.history;
+    $("#summary").replaceChildren();
+    if (!hist) { $("#chart-title").textContent = "Price history"; return; }
+    const { product: p, summary: sm } = hist;
+    $("#chart-title").textContent = p.name;
+    $("#chart-sub").textContent = `${p.site} · prices shown as a step line: a price holds until the next change.`;
+    const item = (label, value) => h("span", {}, `${label} `, h("b", {}, value));
+    $("#summary").append(
+      item("Current", money(sm.current, p.currency)), item("Lowest", money(sm.lowest, p.currency)),
+      item("Highest", money(sm.highest, p.currency)),
+      sm.change_since_first_pct != null ? item("Since first seen", pct(sm.change_since_first_pct)) : null);
+
+    // table-view twin of the chart: every value reachable without the tooltip
+    const rows = [...hist.points].reverse();
+    clear($("#chart-table")).append(h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Observed"), h("th", { class: "num" }, "Price"), h("th", {}, "Stock"))),
+      h("tbody", {}, rows.map((pt) => h("tr", {},
+        h("td", {}, fmtDateTime(utc(pt.observed_at))), h("td", { class: "num" }, money(pt.price, p.currency)),
+        h("td", {}, pt.in_stock === false ? "Out of stock" : pt.in_stock ? "In stock" : "-"))))));
+  }
+
+  function applyView() {
+    document.querySelectorAll("#view button").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
+    $("#chart").hidden = state.view !== "chart";
+    $("#chart-table").hidden = state.view !== "table";
+    if (state.view === "chart") renderChart();
+  }
+
+  async function selectProduct(id) {
+    state.selected = id;
+    document.querySelectorAll("#products tbody tr").forEach((tr) =>
+      tr.classList.toggle("sel", Number(tr.dataset.id) === id));
+    try {
+      state.history = await api(`/api/products/${id}/history`);
+      renderHistoryMeta(); applyView();
+    } catch (err) { showError(err); }
+  }
+
+  // ---- data loading -------------------------------------------------------------------
+  function showError(err) {
+    const box = $("#error");
+    box.textContent = `Could not load data: ${err.message}`;
+    box.style.display = "block";
+  }
+
+  async function load() {
+    const main = $("#main");
+    main.classList.add("is-loading");
+    try {
+      const filter = { site: state.site };
+      const [stats, products, changes, runs] = await Promise.all([
+        api("/api/stats", { ...filter, hours: state.hours }),
+        api("/api/products", { ...filter, q: state.q, sort: state.sort, limit: 100 }),
+        api("/api/changes", { ...filter, hours: state.hours, limit: 100 }),
+        api("/api/runs", { ...filter, limit: 12 }),
+      ]);
+      $("#error").style.display = "none";
+
+      const siteSel = $("#site");
+      if (siteSel.options.length === 1) {   // populate once, from the unfiltered stats
+        const all = await api("/api/stats", { hours: state.hours });
+        for (const x of all.sites) siteSel.append(h("option", { value: x.site }, x.site));
+        siteSel.value = state.site;
+      }
+      renderKpis(stats); renderProducts(products); renderChanges(changes); renderHealth(stats, runs);
+
+      const stillThere = products.some((p) => p.id === state.selected);
+      if (!stillThere) {
+        const pick = changes[0]?.product_id ?? products[0]?.id ?? null;
+        if (pick != null) await selectProduct(pick);
+        else { state.selected = null; state.history = null; renderHistoryMeta(); applyView(); }
+      } else {
+        await selectProduct(state.selected);
+      }
+    } catch (err) { showError(err); }
+    finally { main.classList.remove("is-loading"); }
+  }
+
+  // ---- wiring -------------------------------------------------------------------------
+  const rangeBox = $("#range");
+  for (const r of RANGES) {
+    rangeBox.append(h("button", { type: "button", "data-hours": r.hours,
+      "aria-pressed": String(r.hours === state.hours),
+      onclick: () => {
+        state.hours = r.hours;
+        rangeBox.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.hours) === r.hours)));
+        load();
+      } }, r.label));
+  }
+  $("#site").addEventListener("change", (e) => { state.site = e.target.value; load(); });
+  $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; load(); });
+  let debounce;
+  $("#q").addEventListener("input", (e) => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => { state.q = e.target.value; load(); }, 250);
+  });
+  document.querySelectorAll("#view button").forEach((b) =>
+    b.addEventListener("click", () => { state.view = b.dataset.view; applyView(); }));
+
+  function onRowActivate(ev) {
+    const tr = ev.target.closest("tr[data-id]");
+    if (!tr || (ev.type === "keydown" && ev.key !== "Enter")) return;
+    selectProduct(Number(tr.dataset.id));
+    $("#chart-title").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  for (const id of ["#products", "#changes"]) {
+    $(id).addEventListener("click", onRowActivate);
+    $(id).addEventListener("keydown", onRowActivate);
+  }
+
+  new ResizeObserver(() => { if (state.view === "chart" && state.history) renderChart(); })
+    .observe($("#chart"));
+
+  $("#theme").addEventListener("click", () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === "dark"
+      : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

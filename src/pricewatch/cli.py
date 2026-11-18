@@ -237,6 +237,24 @@ def changes(
 
 
 @app.command()
+def serve(
+    config: ConfigOpt = Path("config/sites.yaml"),
+    host: str = "127.0.0.1",
+    port: int = 8000,
+) -> None:
+    """Serve the dashboard and read-only JSON API (docs at /docs)."""
+    import uvicorn
+
+    from pricewatch.api.app import create_app
+
+    settings = _load(config)
+    engine = make_engine(settings.database_url)
+    init_db(engine)
+    console.print(f"Dashboard on [bold]http://{host}:{port}[/]  (API docs: /docs)")
+    uvicorn.run(create_app(make_session_factory(engine)), host=host, port=port, log_level="warning")
+
+
+@app.command()
 def simulate(
     host: str = "127.0.0.1",
     port: int = 8001,
