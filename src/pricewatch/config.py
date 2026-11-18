@@ -14,6 +14,8 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from pricewatch.profiles import DEFAULT_USER_AGENTS
+
 
 class Selectors(BaseModel):
     """CSS selectors used to pull fields out of a listing page.
@@ -153,13 +155,8 @@ class AlertsConfig(BaseModel):
 class Settings(BaseModel):
     database_url: str = "sqlite:///data/pricewatch.db"
     user_agents: list[str] = Field(
-        default_factory=lambda: [
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-            "Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0",
-        ]
+        default_factory=lambda: list(DEFAULT_USER_AGENTS),
+        description="User agents to rotate through; matching browser headers are generated.",
     )
     proxies: list[str] = Field(default_factory=list)
     interval_minutes: int = Field(default=60, ge=1)
