@@ -6,8 +6,10 @@ competitor to monitor requires no code changes; only a new YAML entry.
 
 from __future__ import annotations
 
+import os
+import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -40,11 +42,41 @@ class Pagination(BaseModel):
     max_pages: int = Field(default=10, ge=1, le=500)
 
 
+class Unblocker(BaseModel):
+    """A managed unblocking/rendering API used as a last resort (ScrapingBee-style).
+
+    ``url_template`` must contain ``{url}``, which is replaced with the
+    URL-encoded target. Keep API keys out of the file with ``${ENV_VAR}``.
+    """
+
+    url_template: str
+    headers: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("url_template")
+    @classmethod
+    def _has_placeholder(cls, v: str) -> str:
+        if "{url}" not in v:
+            raise ValueError("unblocker.url_template must contain {url}")
+        return v
+
+
 class SiteConfig(BaseModel):
     name: str
     enabled: bool = True
     start_urls: list[str] = Field(min_length=1)
-    fetcher: Literal["http", "browser"] = "http"
+    fetcher: Literal["http", "impersonate", "browser", "api", "auto"] = Field(
+        default="http",
+        description=(
+            "http: plain HTTP. impersonate: HTTP with a real browser TLS fingerprint. "
+            "browser: headless Chromium. api: managed unblocker. "
+            "auto: start cheap and escalate only when blocked."
+        ),
+    )
+    impersonate: str = Field(default="chrome", description="curl_cffi browser profile to mimic.")
+    proxies: list[str] = Field(
+        default_factory=list, description="Per-site proxies; override the global pool."
+    )
+    unblocker: Unblocker | None = None
     selectors: Selectors
     pagination: Pagination = Pagination()
     currency: str = "USD"
@@ -64,6 +96,12 @@ class SiteConfig(BaseModel):
         if not v.strip():
             raise ValueError("site name must not be empty")
         return v.strip()
+
+    @model_validator(mode="after")
+    def _api_needs_unblocker(self) -> SiteConfig:
+        if self.fetcher == "api" and self.unblocker is None:
+            raise ValueError("fetcher 'api' requires an 'unblocker' section")
+        return self
 
 
 class AlertRules(BaseModel):
@@ -140,7 +178,35 @@ class Settings(BaseModel):
         return [s for s in self.sites if s.enabled]
 
 
+_ENV_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+
+
+def expand_env(value: Any, env: dict[str, str] | None = None) -> Any:
+    """Recursively replace ``${VAR}`` / ``${VAR:-default}`` in string values.
+
+    Keeps secrets (proxy credentials, webhook URLs, API keys) out of the YAML.
+    A reference to an unset variable with no default is an error, not an empty string.
+    """
+    env = os.environ if env is None else env
+    if isinstance(value, str):
+
+        def repl(m: re.Match[str]) -> str:
+            name, default = m.group(1), m.group(2)
+            if name in env:
+                return env[name]
+            if default is not None:
+                return default
+            raise ValueError(f"environment variable {name} is not set (referenced in config)")
+
+        return _ENV_REF.sub(repl, value)
+    if isinstance(value, list):
+        return [expand_env(v, env) for v in value]
+    if isinstance(value, dict):
+        return {k: expand_env(v, env) for k, v in value.items()}
+    return value
+
+
 def load_settings(path: str | Path) -> Settings:
-    """Load and validate a YAML config file."""
+    """Load and validate a YAML config file (expanding ``${ENV}`` references)."""
     raw = yaml.safe_load(Path(path).read_text()) or {}
-    return Settings.model_validate(raw)
+    return Settings.model_validate(expand_env(raw))
