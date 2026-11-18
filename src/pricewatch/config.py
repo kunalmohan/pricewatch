@@ -17,6 +17,11 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from pricewatch.profiles import DEFAULT_USER_AGENTS
 
 
+def _drop_blank(values: list[str]) -> list[str]:
+    """An unset ``${VAR:-}`` expands to ''; treat that as 'no proxy', not a proxy named ''."""
+    return [v.strip() for v in values if v and v.strip()]
+
+
 class Selectors(BaseModel):
     """CSS selectors used to pull fields out of a listing page.
 
@@ -107,6 +112,11 @@ class SiteConfig(BaseModel):
             raise ValueError("site name must not be empty")
         return v.strip()
 
+    @field_validator("proxies")
+    @classmethod
+    def _clean_proxies(cls, v: list[str]) -> list[str]:
+        return _drop_blank(v)
+
     @model_validator(mode="after")
     def _api_needs_unblocker(self) -> SiteConfig:
         if self.fetcher == "api" and self.unblocker is None:
@@ -174,6 +184,11 @@ class Settings(BaseModel):
     interval_minutes: int = Field(default=60, ge=1)
     sites: list[SiteConfig] = Field(default_factory=list)
     alerts: AlertsConfig = AlertsConfig()
+
+    @field_validator("proxies")
+    @classmethod
+    def _clean_proxies(cls, v: list[str]) -> list[str]:
+        return _drop_blank(v)
 
     @model_validator(mode="after")
     def _unique_site_names(self) -> Settings:

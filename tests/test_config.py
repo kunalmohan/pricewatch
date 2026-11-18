@@ -76,3 +76,15 @@ def test_unblocker_template_needs_url_placeholder():
     bad = {**SITE, "fetcher": "api", "unblocker": {"url_template": "https://api.test/?k=1"}}
     with pytest.raises(ValidationError, match="must contain"):
         Settings.model_validate({"sites": [bad]})
+
+
+def test_blank_proxies_from_unset_env_are_dropped(tmp_path, monkeypatch):
+    monkeypatch.delenv("SHOP_PROXY", raising=False)
+    p = tmp_path / "c.yaml"
+    p.write_text(
+        "proxies: ['${GLOBAL_PROXY:-}']\nsites:\n  - name: shop\n    start_urls: [https://x.test/]\n"
+        "    proxies: ['${SHOP_PROXY:-}', ' http://p:1 ']\n"
+        "    selectors: {item: .p, name: .n, price: .c}\n"
+    )
+    s = load_settings(p)
+    assert s.proxies == [] and s.sites[0].proxies == ["http://p:1"]
