@@ -13,9 +13,22 @@ import html
 import random
 import threading
 from dataclasses import dataclass
+from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
+
+Protection = Literal["none", "js_challenge", "block_all"]
+
+# Mimics a "checking your browser" interstitial: plain HTTP clients see only this
+# page; a real browser runs the script, gets a cookie, reloads, and is let through.
+_JS_CHALLENGE_PAGE = """<!doctype html><html><head><title>Just a moment...</title></head>
+<body><h1>Checking your browser before accessing the site</h1>
+<script>setTimeout(function () {
+  document.cookie = "pw_ok=1; path=/"; location.reload();
+}, 1200);</script></body></html>"""
+
+_BLOCK_PAGE = "<html><head><title>Access Denied</title></head><body>Blocked.</body></html>"
 
 PAGE_SIZE = 10
 
@@ -72,7 +85,17 @@ class ShopState:
         return -(-len(self.items) // PAGE_SIZE)
 
 
-def create_app(n_products: int = 40, seed: int = 7) -> FastAPI:
+def create_app(
+    n_products: int = 40, seed: int = 7, protection: Protection = "none"
+) -> FastAPI:
+    """Build the mock shop.
+
+    ``protection`` simulates bot defences on ``/shop``:
+
+    * ``none``: open.
+    * ``js_challenge``: 503 interstitial until the client runs JS and returns a cookie.
+    * ``block_all``: always 403 (a wall no fetcher tier can pass).
+    """
     state = ShopState(n_products, seed)
     app = FastAPI(title="pricewatch mock shop", docs_url=None, redoc_url=None)
     app.state.shop = state
@@ -82,7 +105,11 @@ def create_app(n_products: int = 40, seed: int = 7) -> FastAPI:
         return "User-agent: *\nAllow: /\n"
 
     @app.get("/shop", response_class=HTMLResponse)
-    def shop(page: int = 1) -> str:
+    def shop(request: Request, page: int = 1):
+        if protection == "block_all":
+            return HTMLResponse(_BLOCK_PAGE, status_code=403)
+        if protection == "js_challenge" and request.cookies.get("pw_ok") != "1":
+            return HTMLResponse(_JS_CHALLENGE_PAGE, status_code=503)
         cards = []
         for it in state.page(page):
             stock = "In stock" if it.in_stock else "Sold out"
@@ -96,7 +123,8 @@ def create_app(n_products: int = 40, seed: int = 7) -> FastAPI:
                 f'<span class="stock">{stock}</span></div>'
             )
         nxt = f'<a rel="next" href="/shop?page={page + 1}">Next</a>' if page < state.pages else ""
-        return f"<html><body><h1>Mock Shop</h1>{''.join(cards)}<nav>{nxt}</nav></body></html>"
+        body = f"<html><body><h1>Mock Shop</h1>{''.join(cards)}<nav>{nxt}</nav></body></html>"
+        return HTMLResponse(body)
 
     @app.post("/admin/tick")
     def tick(drops: int = 3, increases: int = 2, stock_flips: int = 1) -> dict:

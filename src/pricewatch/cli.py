@@ -241,13 +241,22 @@ def simulate(
     host: str = "127.0.0.1",
     port: int = 8001,
     products_: Annotated[int, typer.Option("--products")] = 40,
+    protection: Annotated[
+        str, typer.Option(help="Simulated bot defence: none | js_challenge | block_all.")
+    ] = "none",
 ) -> None:
     """Run the mock shop (prices change via POST /admin/tick) for demos and tests."""
     import uvicorn
 
     from pricewatch.simulator import create_app
 
-    uvicorn.run(create_app(n_products=products_), host=host, port=port, log_level="warning")
+    if protection not in {"none", "js_challenge", "block_all"}:
+        console.print(
+            f"[red]Unknown protection {protection!r}.[/] Use none, js_challenge or block_all."
+        )
+        raise typer.Exit(2)
+    app_ = create_app(n_products=products_, protection=protection)  # type: ignore[arg-type]
+    uvicorn.run(app_, host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":  # pragma: no cover
