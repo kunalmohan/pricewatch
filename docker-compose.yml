@@ -1,0 +1,44 @@
+# Two long-running services sharing one volume:
+#   scraper    scrapes every `interval_minutes` and sends alerts
+#   dashboard  serves the dashboard and API on http://localhost:8000
+#
+#   cp config/sites.example.yaml config/sites.yaml   # edit; keep secrets in .env
+#   docker compose up -d
+#
+# The image sets DATABASE_URL to the /data volume; config/sites.example.yaml reads it.
+x-pricewatch: &pricewatch
+  build:
+    context: .
+    args:
+      EXTRAS: ${PRICEWATCH_EXTRAS:-}                 # e.g. stealth,browser
+      INSTALL_BROWSER: ${PRICEWATCH_INSTALL_BROWSER:-false}
+  env_file:
+    - path: .env                                      # proxy credentials, API keys, webhooks
+      required: false
+  volumes:
+    - ./config:/config:ro
+    - pricewatch-data:/data
+  restart: unless-stopped
+
+services:
+  scraper:
+    <<: *pricewatch
+    command: ["watch"]
+
+  dashboard:
+    <<: *pricewatch
+    command: ["serve", "--host", "0.0.0.0"]
+    ports:
+      - "8000:8000"
+
+  # Optional mock shop for trying things without touching real sites:
+  #   docker compose --profile demo up simulator
+  simulator:
+    <<: *pricewatch
+    profiles: ["demo"]
+    command: ["simulate", "--host", "0.0.0.0", "--protection", "js_challenge"]
+    ports:
+      - "8001:8001"
+
+volumes:
+  pricewatch-data:

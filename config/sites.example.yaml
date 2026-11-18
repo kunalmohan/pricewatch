@@ -3,7 +3,8 @@
 # The first two sites are public scraping sandboxes that exist for exactly this
 # purpose; the third is the built-in mock shop (run `pricewatch simulate`).
 
-database_url: sqlite:///data/pricewatch.db   # any SQLAlchemy URL, e.g. postgresql+psycopg://...
+# Any SQLAlchemy URL (e.g. postgresql+psycopg://user:pw@host/db). Docker sets DATABASE_URL.
+database_url: ${DATABASE_URL:-sqlite:///data/pricewatch.db}
 interval_minutes: 60                          # used by `pricewatch watch`
 
 alerts:
