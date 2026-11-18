@@ -91,6 +91,14 @@ class SiteConfig(BaseModel):
     wait_for_selector: str | None = Field(
         default=None, description="(browser fetcher) wait for this selector before reading."
     )
+    headless: bool = Field(
+        default=True, description="(browser fetcher) set false to run a visible browser window."
+    )
+    challenge_timeout_seconds: float = Field(
+        default=20.0,
+        ge=0,
+        description="(browser fetcher) how long to wait for a JS challenge to resolve itself.",
+    )
 
     @field_validator("name")
     @classmethod
@@ -159,6 +167,10 @@ class Settings(BaseModel):
         description="User agents to rotate through; matching browser headers are generated.",
     )
     proxies: list[str] = Field(default_factory=list)
+    browser_state_dir: str = Field(
+        default="data/browser_state",
+        description="Where the browser fetcher keeps cookies between runs.",
+    )
     interval_minutes: int = Field(default=60, ge=1)
     sites: list[SiteConfig] = Field(default_factory=list)
     alerts: AlertsConfig = AlertsConfig()
