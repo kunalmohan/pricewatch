@@ -12,6 +12,18 @@ class BlockedByRobots(FetchError):
     """robots.txt disallows fetching this URL for our user agent."""
 
 
+class BlockedError(FetchError):
+    """The site served bot protection (challenge, 403/429) and retries did not clear it.
+
+    Distinct from other fetch errors so callers can escalate to a stronger
+    fetcher instead of giving up.
+    """
+
+    def __init__(self, message: str, reason: str = "blocked") -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
 @dataclass(frozen=True)
 class FetchResult:
     url: str  # URL that was requested

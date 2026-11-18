@@ -1,5 +1,11 @@
 from pricewatch.config import Settings, SiteConfig
-from pricewatch.fetchers.base import BlockedByRobots, Fetcher, FetchError, FetchResult
+from pricewatch.fetchers.base import (
+    BlockedByRobots,
+    BlockedError,
+    Fetcher,
+    FetchError,
+    FetchResult,
+)
 from pricewatch.fetchers.http import HttpFetcher
 
 
@@ -14,6 +20,7 @@ def build_fetcher(site: SiteConfig, settings: Settings) -> Fetcher:
 
 __all__ = [
     "BlockedByRobots",
+    "BlockedError",
     "FetchError",
     "FetchResult",
     "Fetcher",
