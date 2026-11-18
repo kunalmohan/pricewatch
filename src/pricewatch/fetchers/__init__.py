@@ -11,6 +11,10 @@ from pricewatch.fetchers.http import HttpFetcher
 
 def build_fetcher(site: SiteConfig, settings: Settings) -> Fetcher:
     """Create the fetcher a site asks for."""
+    if site.fetcher == "impersonate":
+        from pricewatch.fetchers.impersonate import ImpersonateFetcher  # optional dependency
+
+        return ImpersonateFetcher(site, settings)
     if site.fetcher == "browser":
         from pricewatch.fetchers.browser import BrowserFetcher  # optional dependency
 
