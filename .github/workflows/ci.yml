@@ -21,9 +21,9 @@ jobs:
           uv venv --python ${{ matrix.python }}
           uv pip install -e ".[dev,stealth]"
       - name: Lint
-        run: uv run ruff check .
+        run: uv run --no-sync ruff check .
       - name: Test (browser tests skip without Chromium)
-        run: uv run pytest
+        run: uv run --no-sync pytest
 
   browser:
     name: Anti-block integration (real Chromium)
@@ -35,6 +35,6 @@ jobs:
         run: |
           uv venv --python 3.12
           uv pip install -e ".[dev,stealth,browser]"
-          uv run playwright install --with-deps chromium
+          uv run --no-sync playwright install --with-deps chromium
       - name: Run browser tests
-        run: uv run pytest tests/test_browser_fetcher.py -v
+        run: uv run --no-sync pytest tests/test_browser_fetcher.py -v
