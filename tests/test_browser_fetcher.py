@@ -156,3 +156,42 @@ def test_automation_flag_is_hidden(serve, tmp_path):
         page.close()
     finally:
         fetcher.close()
+
+
+def test_auto_mode_escalates_to_the_browser_through_a_full_run(serve, tmp_path, session_factory):
+    from sqlalchemy import select
+
+    from pricewatch.models import Product, Run
+    from pricewatch.runner import run_site
+
+    base = serve("js_challenge")
+    cfg = site_for(base, fetcher="auto").model_dump()
+    settings = Settings.model_validate(
+        {"sites": [cfg], "browser_state_dir": str(tmp_path / "state")}
+    )
+    summary = run_site(settings.sites[0], settings, session_factory)
+
+    assert summary.status == "ok", summary.errors
+    assert summary.items == 15 and summary.pages == 2
+    with session_factory() as s:
+        assert len(s.scalars(select(Product)).all()) == 15
+        assert s.scalars(select(Run)).one().status == "ok"
+
+
+def test_auto_mode_reports_a_clean_failure_on_a_hard_wall(serve, tmp_path, session_factory):
+    from sqlalchemy import select
+
+    from pricewatch.models import Run
+    from pricewatch.runner import run_site
+
+    base = serve("block_all")
+    cfg = site_for(base, fetcher="auto", challenge_timeout_seconds=1).model_dump()
+    settings = Settings.model_validate(
+        {"sites": [cfg], "browser_state_dir": str(tmp_path / "state")}
+    )
+    summary = run_site(settings.sites[0], settings, session_factory)
+
+    assert summary.status == "failed" and summary.items == 0
+    assert "tried tiers" in summary.errors[0]
+    with session_factory() as s:
+        assert s.scalars(select(Run)).one().status == "failed"
