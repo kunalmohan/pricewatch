@@ -1,0 +1,7 @@
+# Config for the simulated demo dataset. Build it with:  python scripts/seed_demo.py
+# Then:  pricewatch serve -c config/demo.yaml
+database_url: sqlite:///data/demo.db
+sites:
+  - name: northwind-outlet
+    start_urls: ["http://northwind.test/shop"]
+    selectors: {item: .product, name: a.title, price: .price}
