@@ -34,7 +34,7 @@ alert on noise. pricewatch is built around not doing those things.
 Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone <this repo> && cd price-monitor
+git clone https://github.com/kunalmohan/pricewatch.git && cd pricewatch
 make install                       # venv + deps (+ Chromium for the browser tier)
 
 # 1. See it working on simulated data, no network needed
